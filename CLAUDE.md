@@ -29,5 +29,6 @@ Football forecasts from free data: football-data.co.uk -> goals model -> `data/a
 8. The repo is public: no keys, no bet logs.
 
 ## Current level
-Unseen matches, Aug 2024 to Sep 2026: 1X2 log-loss 1.016, average rates 1.077 (`data/evaluation.json`).
+Real run on football-data.co.uk, 16,226 unseen matches, Jul 2024 to Dec 2026: model 1.015, bookmaker 0.997,
+average rates 1.076 (1X2 log-loss, `data/evaluation.json`). Value bets lost money.
 Same 575 matches in spring 2026: new 1.027, bookmaker 1.010, old app 1.275 (`data/archive/old_vs_new.json`).
