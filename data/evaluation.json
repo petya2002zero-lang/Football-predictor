@@ -1,205 +1,226 @@
 {
  "model_version": "goals-1",
- "source": "openfootball",
- "from": "2024-08-02",
- "to": "2026-09-20",
- "matches": 10943,
+ "source": "football-data.co.uk",
+ "from": "2024-07-26",
+ "to": "2026-12-28",
+ "matches": 16226,
  "model_1x2": {
-  "log_loss": 1.0158,
-  "accuracy": 0.4938
+  "log_loss": 1.0146,
+  "accuracy": 0.4933
  },
  "average_rates_1x2": {
-  "log_loss": 1.0768,
-  "accuracy": 0.4334
+  "log_loss": 1.0757,
+  "accuracy": 0.4351
  },
  "gain_over_average": {
   "mean": 0.0611,
   "range": [
-   0.0549,
-   0.0677
+   0.0561,
+   0.0661
   ]
  },
  "over25": {
-  "model": 0.6818,
-  "average_rates": 0.6895,
+  "model": 0.6833,
+  "average_rates": 0.6901,
   "gain_range": [
-   0.0051,
-   0.0101
+   0.0049,
+   0.0088
   ]
  },
  "btts": {
-  "model": 0.6884,
-  "average_rates": 0.6897,
+  "model": 0.6877,
+  "average_rates": 0.6896,
   "gain_range": [
-   -0.0005,
-   0.0031
+   0.0005,
+   0.0033
   ]
  },
  "tiers": {
   "Emerald": {
-   "picks": 477,
-   "claimed": 0.8091,
-   "won": 0.805
+   "picks": 574,
+   "claimed": 0.8062,
+   "won": 0.8206
   },
   "Diamond+": {
-   "picks": 523,
-   "claimed": 0.7084,
-   "won": 0.7132
+   "picks": 638,
+   "claimed": 0.7103,
+   "won": 0.7194
   },
   "Diamond": {
-   "picks": 2600,
-   "claimed": 0.6296,
-   "won": 0.61
+   "picks": 3318,
+   "claimed": 0.6288,
+   "won": 0.6187
   },
   "Standard": {
-   "picks": 7343,
-   "claimed": 0.5513,
-   "won": 0.5412
+   "picks": 11696,
+   "claimed": 0.5486,
+   "won": 0.543
   }
  },
  "calibration_1x2": [
   {
-   "claimed": 0.0703,
-   "happened": 0.0853,
-   "n": 692
+   "claimed": 0.071,
+   "happened": 0.0721,
+   "n": 818
   },
   {
-   "claimed": 0.1603,
-   "happened": 0.1601,
-   "n": 3404
+   "claimed": 0.1608,
+   "happened": 0.1462,
+   "n": 4226
   },
   {
-   "claimed": 0.2553,
-   "happened": 0.2664,
-   "n": 13839
+   "claimed": 0.2575,
+   "happened": 0.2623,
+   "n": 21094
   },
   {
-   "claimed": 0.3457,
-   "happened": 0.3361,
-   "n": 5920
+   "claimed": 0.3461,
+   "happened": 0.3371,
+   "n": 9581
   },
   {
-   "claimed": 0.4471,
-   "happened": 0.4395,
-   "n": 4344
+   "claimed": 0.4462,
+   "happened": 0.4447,
+   "n": 6939
   },
   {
-   "claimed": 0.544,
-   "happened": 0.5178,
-   "n": 2559
+   "claimed": 0.5433,
+   "happened": 0.5446,
+   "n": 3507
   },
   {
-   "claimed": 0.6436,
-   "happened": 0.6338,
-   "n": 1308
+   "claimed": 0.6428,
+   "happened": 0.6609,
+   "n": 1572
   },
   {
-   "claimed": 0.7466,
-   "happened": 0.7671,
-   "n": 541
+   "claimed": 0.7464,
+   "happened": 0.7872,
+   "n": 672
   },
   {
-   "claimed": 0.8405,
-   "happened": 0.8232,
-   "n": 198
+   "claimed": 0.8364,
+   "happened": 0.8214,
+   "n": 252
   }
  ],
  "by_division": {
-  "2. Bundesliga": {
-   "matches": 387,
-   "log_loss": 1.058,
-   "average_rates": 1.0818
-  },
-  "Championship": {
-   "matches": 1201,
-   "log_loss": 1.0525,
-   "average_rates": 1.0792
-  },
-  "Primeira Liga": {
-   "matches": 645,
-   "log_loss": 0.9426,
-   "average_rates": 1.0867
-  },
-  "League One": {
-   "matches": 860,
-   "log_loss": 1.0362,
-   "average_rates": 1.0625
-  },
-  "Eredivisie": {
-   "matches": 650,
-   "log_loss": 0.9771,
-   "average_rates": 1.0775
-  },
-  "La Liga": {
-   "matches": 825,
-   "log_loss": 0.9708,
-   "average_rates": 1.0617
-  },
-  "Premier League": {
-   "matches": 810,
-   "log_loss": 1.0177,
-   "average_rates": 1.085
-  },
-  "Ligue 1": {
-   "matches": 655,
-   "log_loss": 0.9888,
-   "average_rates": 1.0627
-  },
-  "Serie A": {
-   "matches": 789,
-   "log_loss": 0.979,
-   "average_rates": 1.0887
-  },
-  "Serie B": {
-   "matches": 622,
-   "log_loss": 1.0645,
-   "average_rates": 1.0863
-  },
-  "Ligue 2": {
-   "matches": 354,
-   "log_loss": 1.0685,
-   "average_rates": 1.0741
-  },
-  "Bundesliga": {
-   "matches": 648,
-   "log_loss": 0.9917,
-   "average_rates": 1.0812
-  },
-  "Segunda División": {
-   "matches": 504,
-   "log_loss": 1.0592,
-   "average_rates": 1.0697
-  },
   "Jupiler Pro League": {
-   "matches": 364,
-   "log_loss": 1.018,
-   "average_rates": 1.0827
+   "matches": 739,
+   "log_loss": 1.0131,
+   "average_rates": 1.0803
   },
-  "League Two": {
-   "matches": 762,
-   "log_loss": 1.0747,
-   "average_rates": 1.0877
-  },
-  "Süper Lig": {
-   "matches": 370,
-   "log_loss": 0.9674,
-   "average_rates": 1.0656
+  "2. Bundesliga": {
+   "matches": 729,
+   "log_loss": 1.0525,
+   "average_rates": 1.0735
   },
   "Scottish Premiership": {
-   "matches": 248,
-   "log_loss": 1.014,
-   "average_rates": 1.0683
+   "matches": 573,
+   "log_loss": 0.972,
+   "average_rates": 1.0613
+  },
+  "Scottish Championship": {
+   "matches": 445,
+   "log_loss": 1.0425,
+   "average_rates": 1.0798
+  },
+  "Süper Lig": {
+   "matches": 750,
+   "log_loss": 0.9655,
+   "average_rates": 1.0668
+  },
+  "League One": {
+   "matches": 1348,
+   "log_loss": 1.0385,
+   "average_rates": 1.0745
+  },
+  "Championship": {
+   "matches": 1380,
+   "log_loss": 1.0537,
+   "average_rates": 1.0786
+  },
+  "Primeira Liga": {
+   "matches": 719,
+   "log_loss": 0.9362,
+   "average_rates": 1.0855
+  },
+  "League Two": {
+   "matches": 1320,
+   "log_loss": 1.0607,
+   "average_rates": 1.0788
+  },
+  "Eredivisie": {
+   "matches": 737,
+   "log_loss": 0.9864,
+   "average_rates": 1.0787
+  },
+  "La Liga": {
+   "matches": 932,
+   "log_loss": 0.9705,
+   "average_rates": 1.0658
+  },
+  "Segunda División": {
+   "matches": 1087,
+   "log_loss": 1.0384,
+   "average_rates": 1.0689
+  },
+  "Ligue 2": {
+   "matches": 707,
+   "log_loss": 1.0622,
+   "average_rates": 1.0794
+  },
+  "Serie B": {
+   "matches": 885,
+   "log_loss": 1.0623,
+   "average_rates": 1.0795
+  },
+  "Ligue 1": {
+   "matches": 738,
+   "log_loss": 0.9824,
+   "average_rates": 1.0594
+  },
+  "Premier League": {
+   "matches": 930,
+   "log_loss": 1.0182,
+   "average_rates": 1.0841
+  },
+  "Serie A": {
+   "matches": 920,
+   "log_loss": 0.9785,
+   "average_rates": 1.0846
   },
   "Super League Greece": {
-   "matches": 249,
-   "log_loss": 0.9924,
-   "average_rates": 1.07
+   "matches": 549,
+   "log_loss": 0.9463,
+   "average_rates": 1.0759
+  },
+  "Bundesliga": {
+   "matches": 738,
+   "log_loss": 0.9916,
+   "average_rates": 1.0778
   }
  },
- "market": null,
+ "market": {
+  "matches": 16226,
+  "market_log_loss": 0.9968,
+  "model_log_loss": 1.0146,
+  "gap": 0.0178,
+  "gap_range": [
+   0.0156,
+   0.0201
+  ],
+  "value_bets": 11717,
+  "claimed_ev": 0.1782,
+  "roi": -0.1706,
+  "roi_range": [
+   -0.1997,
+   -0.1413
+  ]
+ },
  "gate": {
   "forecasts_ok": true,
   "staking_ok": false
  },
- "made_at": "2026-12-30T17:27:11Z"
+ "made_at": "2026-12-30T19:46:12Z"
 }
