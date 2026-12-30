@@ -1,0 +1,205 @@
+{
+ "model_version": "goals-1",
+ "source": "openfootball",
+ "from": "2024-08-02",
+ "to": "2026-09-20",
+ "matches": 10943,
+ "model_1x2": {
+  "log_loss": 1.0158,
+  "accuracy": 0.4938
+ },
+ "average_rates_1x2": {
+  "log_loss": 1.0768,
+  "accuracy": 0.4334
+ },
+ "gain_over_average": {
+  "mean": 0.0611,
+  "range": [
+   0.0549,
+   0.0677
+  ]
+ },
+ "over25": {
+  "model": 0.6818,
+  "average_rates": 0.6895,
+  "gain_range": [
+   0.0051,
+   0.0101
+  ]
+ },
+ "btts": {
+  "model": 0.6884,
+  "average_rates": 0.6897,
+  "gain_range": [
+   -0.0005,
+   0.0031
+  ]
+ },
+ "tiers": {
+  "Emerald": {
+   "picks": 477,
+   "claimed": 0.8091,
+   "won": 0.805
+  },
+  "Diamond+": {
+   "picks": 523,
+   "claimed": 0.7084,
+   "won": 0.7132
+  },
+  "Diamond": {
+   "picks": 2600,
+   "claimed": 0.6296,
+   "won": 0.61
+  },
+  "Standard": {
+   "picks": 7343,
+   "claimed": 0.5513,
+   "won": 0.5412
+  }
+ },
+ "calibration_1x2": [
+  {
+   "claimed": 0.0703,
+   "happened": 0.0853,
+   "n": 692
+  },
+  {
+   "claimed": 0.1603,
+   "happened": 0.1601,
+   "n": 3404
+  },
+  {
+   "claimed": 0.2553,
+   "happened": 0.2664,
+   "n": 13839
+  },
+  {
+   "claimed": 0.3457,
+   "happened": 0.3361,
+   "n": 5920
+  },
+  {
+   "claimed": 0.4471,
+   "happened": 0.4395,
+   "n": 4344
+  },
+  {
+   "claimed": 0.544,
+   "happened": 0.5178,
+   "n": 2559
+  },
+  {
+   "claimed": 0.6436,
+   "happened": 0.6338,
+   "n": 1308
+  },
+  {
+   "claimed": 0.7466,
+   "happened": 0.7671,
+   "n": 541
+  },
+  {
+   "claimed": 0.8405,
+   "happened": 0.8232,
+   "n": 198
+  }
+ ],
+ "by_division": {
+  "2. Bundesliga": {
+   "matches": 387,
+   "log_loss": 1.058,
+   "average_rates": 1.0818
+  },
+  "Championship": {
+   "matches": 1201,
+   "log_loss": 1.0525,
+   "average_rates": 1.0792
+  },
+  "Primeira Liga": {
+   "matches": 645,
+   "log_loss": 0.9426,
+   "average_rates": 1.0867
+  },
+  "League One": {
+   "matches": 860,
+   "log_loss": 1.0362,
+   "average_rates": 1.0625
+  },
+  "Eredivisie": {
+   "matches": 650,
+   "log_loss": 0.9771,
+   "average_rates": 1.0775
+  },
+  "La Liga": {
+   "matches": 825,
+   "log_loss": 0.9708,
+   "average_rates": 1.0617
+  },
+  "Premier League": {
+   "matches": 810,
+   "log_loss": 1.0177,
+   "average_rates": 1.085
+  },
+  "Ligue 1": {
+   "matches": 655,
+   "log_loss": 0.9888,
+   "average_rates": 1.0627
+  },
+  "Serie A": {
+   "matches": 789,
+   "log_loss": 0.979,
+   "average_rates": 1.0887
+  },
+  "Serie B": {
+   "matches": 622,
+   "log_loss": 1.0645,
+   "average_rates": 1.0863
+  },
+  "Ligue 2": {
+   "matches": 354,
+   "log_loss": 1.0685,
+   "average_rates": 1.0741
+  },
+  "Bundesliga": {
+   "matches": 648,
+   "log_loss": 0.9917,
+   "average_rates": 1.0812
+  },
+  "Segunda División": {
+   "matches": 504,
+   "log_loss": 1.0592,
+   "average_rates": 1.0697
+  },
+  "Jupiler Pro League": {
+   "matches": 364,
+   "log_loss": 1.018,
+   "average_rates": 1.0827
+  },
+  "League Two": {
+   "matches": 762,
+   "log_loss": 1.0747,
+   "average_rates": 1.0877
+  },
+  "Süper Lig": {
+   "matches": 370,
+   "log_loss": 0.9674,
+   "average_rates": 1.0656
+  },
+  "Scottish Premiership": {
+   "matches": 248,
+   "log_loss": 1.014,
+   "average_rates": 1.0683
+  },
+  "Super League Greece": {
+   "matches": 249,
+   "log_loss": 0.9924,
+   "average_rates": 1.07
+  }
+ },
+ "market": null,
+ "gate": {
+  "forecasts_ok": true,
+  "staking_ok": false
+ },
+ "made_at": "2026-12-30T17:27:11Z"
+}
