@@ -216,11 +216,43 @@
   "roi_range": [
    -0.1997,
    -0.1413
+  ],
+  "by_odds": [
+   {
+    "odds": "(1, 2]",
+    "bets": 750,
+    "claimed_ev": 0.0886,
+    "roi": -0.0707
+   },
+   {
+    "odds": "(2, 3]",
+    "bets": 3007,
+    "claimed_ev": 0.1276,
+    "roi": -0.1331
+   },
+   {
+    "odds": "(3, 5]",
+    "bets": 5362,
+    "claimed_ev": 0.1657,
+    "roi": -0.1702
+   },
+   {
+    "odds": "(5, 10]",
+    "bets": 2245,
+    "claimed_ev": 0.2694,
+    "roi": -0.203
+   },
+   {
+    "odds": "(10, 1000]",
+    "bets": 353,
+    "claimed_ev": 0.4089,
+    "roi": -0.5022
+   }
   ]
  },
  "gate": {
   "forecasts_ok": true,
   "staking_ok": false
  },
- "made_at": "2026-12-30T19:46:12Z"
+ "made_at": "2026-12-30T19:48:24Z"
 }
