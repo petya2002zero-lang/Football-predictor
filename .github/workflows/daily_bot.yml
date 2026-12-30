@@ -66,14 +66,8 @@ jobs:
           git pull --rebase origin "$GITHUB_REF_NAME"
           git push origin "HEAD:$GITHUB_REF_NAME"
 
-      - name: Keep dashboard data for inspection
-        uses: actions/upload-artifact@v4
-        with:
-          name: dashboard-data
-          path: |
-            data/app.json
-            data/evaluation.json
-          retention-days: 7
+      - name: Check that every dashboard page opens
+        run: python tests/check_dashboard.py
 
       # Only main is published, so a test run on a branch cannot replace the live app.
       - name: Publish to Hugging Face
