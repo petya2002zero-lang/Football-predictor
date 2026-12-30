@@ -1,159 +1,86 @@
-name: Daily Sports Data Update
+name: Daily forecasts
 
 on:
   schedule:
-    - cron: '0 7 * * *'    # 07:00 UTC = 08:00 CET (UTC+1) / 09:00 CEST (UTC+2)
+    - cron: '23 6 * * *'    # 06:23 UTC, before the first kickoffs
+    - cron: '41 15 * * 2,5' # Tuesday and Friday afternoon, when the source refreshes its odds
   workflow_dispatch:
     inputs:
-      retrain_models:
-        description: 'Retrain ML models after data update?'
-        required: false
-        default: 'false'
-        type: choice
-        options: ['false', 'true']
+      evaluate:
+        description: 'Also rerun the walk-forward test?'
+        type: boolean
+        default: false
+
+concurrency:
+  group: daily-forecasts
+  cancel-in-progress: false
+
+permissions:
+  contents: write
 
 jobs:
-  update-data:
+  update:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-
+    timeout-minutes: 40
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - uses: actions/checkout@v4
 
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements*.txt
 
-      - name: Cache pip dependencies
+      - run: pip install -r requirements-dev.txt
+
+      - name: Test
+        run: python -m pytest -q
+
+      - name: Cache finished seasons
         uses: actions/cache@v4
         with:
-          path: ~/.cache/pip
-          key: pip-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
-          restore-keys: pip-${{ runner.os }}-
+          path: data/cache
+          key: seasons-${{ github.run_id }}
+          restore-keys: seasons-
 
-      - name: Install dependencies
+      # Fails, and stops everything below, if data is missing, old or inconsistent.
+      - name: Update forecasts
+        run: python -m predictor update
+
+      - name: Walk-forward test (Mondays, on request, or first run on live data)
+        continue-on-error: true   # a failed test must not hold back today's forecasts
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          if [ "$(date -u +%u)" = "1" ] || [ "${{ inputs.evaluate }}" = "true" ] \
+             || ! grep -q '"source": "football-data.co.uk"' data/evaluation.json; then
+            python -m predictor evaluate
+          fi
 
-      - name: Run Master Data Engine
-        env:
-          API_KEY: ${{ secrets.API_KEY }}
+      - name: Save predictions
         run: |
-          # Validate database.sqlite before running — delete if corrupted
-          python3 -c "
-          import sqlite3, os
-          db = 'database.sqlite'
-          if os.path.exists(db):
-              try:
-                  c = sqlite3.connect(db)
-                  c.execute('PRAGMA integrity_check')
-                  c.close()
-                  print('DB OK')
-              except sqlite3.DatabaseError:
-                  print('DB corrupted — removing.')
-                  os.remove(db)
-          "
-          python train_master.py
+          git config user.name  "GitHub Actions Bot"
+          git config user.email "actions@github.com"
+          [ -d data/ledger ] && git add data/ledger
+          git add data/evaluation.json
+          if git diff --cached --quiet; then echo "Nothing new"; exit 0; fi
+          git commit -m "Forecasts $(date -u '+%Y-%m-%d %H:%M UTC')"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
 
-      - name: Retrain ML Models
-        if: github.event.inputs.retrain_models == 'true'
-        run: python train_ml.py
-
-      - name: Save retrained models to temp
-        if: github.event.inputs.retrain_models == 'true'
-        run: |
-          cp xgb_match_model.joblib     /tmp/xgb_match_model.joblib
-          cp lgb_match_model.joblib     /tmp/lgb_match_model.joblib
-          cp meta_match_model.joblib    /tmp/meta_match_model.joblib
-          cp meta_scaler.joblib         /tmp/meta_scaler.joblib
-          cp xgb_o25_model.joblib       /tmp/xgb_o25_model.joblib
-          cp lgb_o25_model.joblib       /tmp/lgb_o25_model.joblib
-          cp meta_o25_model.joblib      /tmp/meta_o25_model.joblib
-          cp meta_temperature.joblib    /tmp/meta_temperature.joblib
-
-      - name: Commit database
-        run: |
-          git config --global user.name  "GitHub Actions Bot"
-          git config --global user.email "actions@github.com"
-          cp database.sqlite /tmp/new_database.sqlite
-          git fetch origin main
-          git reset --hard origin/main
-          cp /tmp/new_database.sqlite database.sqlite
-          git add -f database.sqlite
-          git diff --cached --quiet && echo "No changes" && exit 0
-          git commit -m "🤖 Auto-update $(date -u '+%Y-%m-%d %H:%M UTC')"
-          git push origin main
-
-      - name: Commit retrained models
-        if: github.event.inputs.retrain_models == 'true'
-        run: |
-          git fetch origin main
-          git reset --hard origin/main
-          cp /tmp/xgb_match_model.joblib     xgb_match_model.joblib
-          cp /tmp/lgb_match_model.joblib     lgb_match_model.joblib
-          cp /tmp/meta_match_model.joblib    meta_match_model.joblib
-          cp /tmp/meta_scaler.joblib         meta_scaler.joblib
-          cp /tmp/xgb_o25_model.joblib       xgb_o25_model.joblib
-          cp /tmp/lgb_o25_model.joblib       lgb_o25_model.joblib
-          cp /tmp/meta_o25_model.joblib      meta_o25_model.joblib
-          cp /tmp/meta_temperature.joblib    meta_temperature.joblib
-          git add -f xgb_match_model.joblib xgb_o25_model.joblib meta_match_model.joblib lgb_match_model.joblib meta_scaler.joblib lgb_o25_model.joblib meta_o25_model.joblib meta_temperature.joblib
-          git diff --cached --quiet && echo "No model changes" && exit 0
-          git commit -m "🧠 Retrained models $(date -u '+%Y-%m-%d')"
-          git push origin main
-
-      - name: Export HF data
-        run: python export_hf_data.py
-
-      # Push a clean single-commit snapshot to HF — no history, LFS for large files
-      - name: Sync to Hugging Face
+      # Only main is published, so a test run on a branch cannot replace the live app.
+      - name: Publish to Hugging Face
+        if: github.ref == 'refs/heads/main'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
-          # Configure git + LFS credentials for HF
-          git config --global user.name  "GitHub Actions Bot"
-          git config --global user.email "actions@github.com"
-          git lfs install
-          git config --global credential.helper store
-          echo "https://P3tya:${HF_TOKEN}@huggingface.co" > ~/.git-credentials
-
-          # Create worktree with orphan branch
-          WORK=$(mktemp -d)
-          git worktree add "$WORK" --detach
-          cd "$WORK"
-          git lfs install
-          git checkout --orphan hf-deploy
-          git rm -rf . --quiet
-
-          # Copy repo contents (exclude legacy pkl files)
-          rsync -a --exclude='.git' --exclude='home_goals_model.pkl' \
-                --exclude='away_goals_model.pkl' \
-                "$GITHUB_WORKSPACE/" .
-
-          # Set up LFS tracking for large files
-          cat > .gitattributes << 'ATTRS'
-          *.sqlite      filter=lfs diff=lfs merge=lfs -text
-          *.joblib      filter=lfs diff=lfs merge=lfs -text
-          *.pkl         filter=lfs diff=lfs merge=lfs -text
-          hf_data.json  filter=lfs diff=lfs merge=lfs -text
-          ATTRS
-
-          # Stage and commit (force-add gitignored files needed by HF)
-          git add .
-          git add -f hf_data.json *.joblib database.sqlite || true
-          git commit -m "🚀 Deploy $(date -u '+%Y-%m-%d %H:%M UTC')"
-
-          # Push to HF with LFS
-          git remote add hf https://P3tya:${HF_TOKEN}@huggingface.co/spaces/P3tya/FootballPredictor
-          git push hf hf-deploy:main --force
-
-          # Cleanup
-          cd "$GITHUB_WORKSPACE"
-          git worktree remove "$WORK" --force
-          rm -f ~/.git-credentials
+          out=$(mktemp -d)
+          mkdir -p "$out/data/archive"
+          cp -r README.md dashboard.py requirements.txt .streamlit "$out/"
+          cp data/app.json data/evaluation.json "$out/data/"
+          cp data/archive/old_vs_new.json "$out/data/archive/"
+          cd "$out"
+          git init -q -b main
+          git config user.name  "GitHub Actions Bot"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -qm "Deploy $(date -u '+%Y-%m-%d %H:%M UTC')"
+          git push --force "https://P3tya:${HF_TOKEN}@huggingface.co/spaces/P3tya/FootballPredictor" main

@@ -1,0 +1,11 @@
+{
+ "matches": 575,
+ "period": "29 March to 31 May 2026",
+ "divisions": "Premier League, Championship, Bundesliga, La Liga, Ligue 1, Serie A, Eredivisie, Primeira Liga",
+ "rows": [
+  {"forecast": "Bookmaker odds, margin removed", "log_loss": 1.0097, "accuracy": 0.501},
+  {"forecast": "New goals model", "log_loss": 1.0268, "accuracy": 0.487},
+  {"forecast": "Always guess the average rates", "log_loss": 1.0867, "accuracy": 0.416},
+  {"forecast": "Old app (V5.1)", "log_loss": 1.2752, "accuracy": 0.421}
+ ]
+}
