@@ -199,3 +199,16 @@ def test_staking_stays_locked_without_proof():
     good = {"value_bets": 900, "roi_range": [0.01, 0.08], "gap": -0.002}
     assert gate({**rep, "market": good})["staking_ok"] is True
     assert gate({**rep, "market": {**good, "gap": -0.09}})["staking_ok"] is False, "too good to be true"
+
+
+def test_match_that_kicks_off_during_the_download_is_not_recorded(tmp_path, monkeypatch):
+    clock = {"now": pd.Timestamp("2026-12-30 14:59", tz="UTC")}
+    monkeypatch.setattr(pipeline.pd.Timestamp, "now", staticmethod(lambda tz=None: clock["now"]), raising=False)
+
+    class Slow(Fake):
+        def fixtures(self):
+            clock["now"] = pd.Timestamp("2026-12-30 15:01", tz="UTC")
+            return self._f
+    src = Slow(fake_results(), fixtures_for([("T0", "T1")], when="2026-12-30 15:00"))
+    assert pipeline.update(src, tmp_path)["upcoming"] == []
+    assert not (tmp_path / "ledger").exists()

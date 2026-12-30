@@ -158,7 +158,10 @@ def report(df: pd.DataFrame, source: str) -> dict:
                          "gap_range": interval(l_mod - l_mkt), "value_bets": int(len(bets))}
         if len(bets) >= 30:
             rep["market"].update(claimed_ev=round(bets.ev.mean(), 4), roi=round(bets.profit.mean(), 4),
-                                 roi_range=interval(bets.profit))
+                                 roi_range=interval(bets.profit),
+                                 by_odds=[{"odds": str(band), "bets": int(len(g)), "claimed_ev": round(g.ev.mean(), 4),
+                                           "roi": round(g.profit.mean(), 4)}
+                                          for band, g in bets.groupby(pd.cut(bets.odds, [1, 2, 3, 5, 10, 1000]), observed=True)])
     rep["gate"] = gate(rep)
     return rep
 

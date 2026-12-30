@@ -135,10 +135,12 @@ def _write_json(path: Path, obj) -> None:
 
 
 def update(source, data_dir: Path, now: pd.Timestamp | None = None, allow_stale: bool = False) -> dict:
-    now = now or pd.Timestamp.now(tz="UTC").floor("s")
     data_dir = Path(data_dir)
     results = source.results()
     fixtures = source.fixtures()
+    # The clock is read after the download, which can take minutes. Otherwise a match that
+    # kicked off meanwhile would be recorded as predicted before kickoff.
+    now = now or pd.Timestamp.now(tz="UTC").ceil("s")
     if not allow_stale:
         check_fresh(results, now)
     log.info("%d results up to %s, %d fixtures listed", len(results), results.kickoff.max().date(), len(fixtures))

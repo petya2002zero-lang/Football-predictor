@@ -66,6 +66,9 @@ jobs:
           git pull --rebase origin "$GITHUB_REF_NAME"
           git push origin "HEAD:$GITHUB_REF_NAME"
 
+      - name: Check that every dashboard page opens
+        run: python tests/check_dashboard.py
+
       # Only main is published, so a test run on a branch cannot replace the live app.
       - name: Publish to Hugging Face
         if: github.ref == 'refs/heads/main'
