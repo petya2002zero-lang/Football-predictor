@@ -8,6 +8,7 @@ It never returns an empty frame in place of an error.
 """
 from __future__ import annotations
 
+import csv
 import io
 import json
 import re
@@ -15,6 +16,7 @@ import time
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import requests
 
@@ -24,8 +26,11 @@ DIVISIONS = {
     "E1": ("England", 2, "Championship"),
     "E2": ("England", 3, "League One"),
     "E3": ("England", 4, "League Two"),
+    "EC": ("England", 5, "National League"),
     "SC0": ("Scotland", 1, "Scottish Premiership"),
     "SC1": ("Scotland", 2, "Scottish Championship"),
+    "SC2": ("Scotland", 3, "Scottish League One"),
+    "SC3": ("Scotland", 4, "Scottish League Two"),
     "D1": ("Germany", 1, "Bundesliga"),
     "D2": ("Germany", 2, "2. Bundesliga"),
     "I1": ("Italy", 1, "Serie A"),
@@ -41,15 +46,25 @@ DIVISIONS = {
     "G1": ("Greece", 1, "Super League Greece"),
 }
 
-ODDS_COLS = ["odds_h", "odds_d", "odds_a", "odds_o25", "odds_u25"]
-CLOSE_COLS = ["close_h", "close_d", "close_a"]
+# First season (start year) the source has for each division; the rest go back to 1993.
+FIRST_SEASON = {"EC": 2005, "SC0": 1994, "SC2": 1997, "SC3": 1997, "I2": 1997, "F2": 1996,
+                "B1": 1995, "T1": 1994, "G1": 1994}
+ALL_SEASONS = 99
+
+# odds: average over bookmakers, days before the match. best: highest price on offer at that moment.
+# close: average just before kickoff, so known only after the match has started.
+ODDS_COLS = ["odds_h", "odds_d", "odds_a", "odds_o25", "odds_u25", "best_h", "best_d", "best_a"]
+CLOSE_COLS = ["close_h", "close_d", "close_a", "close_o25", "close_u25"]
 RESULT_COLS = ["div", "season", "kickoff", "has_time", "home", "away", "hg", "ag", *ODDS_COLS, *CLOSE_COLS]
 FIXTURE_COLS = ["div", "season", "kickoff", "has_time", "home", "away", *ODDS_COLS]
 
 # First complete group wins, so the three prices always come from one column family.
-_ODDS_1X2 = [("AvgH", "AvgD", "AvgA"), ("B365H", "B365D", "B365A"), ("BbAvH", "BbAvD", "BbAvA")]
-_ODDS_OU = [("Avg>2.5", "Avg<2.5"), ("B365>2.5", "B365<2.5"), ("BbAv>2.5", "BbAv<2.5")]
+_ODDS_1X2 = [("AvgH", "AvgD", "AvgA"), ("BbAvH", "BbAvD", "BbAvA")]
+_BOOKS = ["B365", "WH", "IW", "GB", "LB", "SB"]  # single bookmakers in files from before 2005
+_ODDS_OU = [("Avg>2.5", "Avg<2.5"), ("BbAv>2.5", "BbAv<2.5"), ("B365>2.5", "B365<2.5"), ("GB>2.5", "GB<2.5")]
+_ODDS_BEST = [("MaxH", "MaxD", "MaxA"), ("BbMxH", "BbMxD", "BbMxA")]
 _ODDS_CLOSE = [("AvgCH", "AvgCD", "AvgCA"), ("PSCH", "PSCD", "PSCA"), ("B365CH", "B365CD", "B365CA")]
+_ODDS_CLOSE_OU = [("AvgC>2.5", "AvgC<2.5"), ("PC>2.5", "PC<2.5")]
 
 
 class SourceError(RuntimeError):
@@ -66,7 +81,7 @@ def season_start_year(day: date) -> int:
 # --------------------------------------------------------------------------
 class FootballData:
     name = "football-data.co.uk"
-    base = "https://www.football-data.co.uk"
+    base = "https://football-data.co.uk"  # the www address redirects here
 
     def __init__(self, cache_dir: Path | None = None, seasons: int = 6, today: date | None = None, session=None):
         self.cache_dir = Path(cache_dir) if cache_dir else None
@@ -92,9 +107,11 @@ class FootballData:
     def results(self) -> pd.DataFrame:
         current = season_start_year(self.today)
         frames, missing_current = [], []
-        for start in range(current - self.seasons + 1, current + 1):
+        for start in range(max(1993, current - self.seasons + 1), current + 1):
             code = f"{start % 100:02d}{(start + 1) % 100:02d}"
             for div in DIVISIONS:
+                if start < FIRST_SEASON.get(div, 1993):
+                    continue
                 cached = self.cache_dir / f"{code}_{div}.csv" if self.cache_dir else None
                 # Finished seasons do not change, so they are downloaded once.
                 if cached and start < current and cached.exists():
@@ -142,12 +159,39 @@ def _first_complete(df: pd.DataFrame, groups) -> list[pd.Series]:
     return [out[i] for i in range(n)]
 
 
+def _mean_of_books(df: pd.DataFrame) -> list[pd.Series]:
+    """Average 1X2 price over the single bookmakers listed, for files without a ready average."""
+    prices = []
+    for b in _BOOKS:
+        cols = [b + s for s in "HDA"]
+        if all(c in df.columns for c in cols):
+            v = df[cols].apply(pd.to_numeric, errors="coerce").to_numpy(float)
+            prices.append(np.where((v > 1).all(axis=1)[:, None], v, np.nan))
+    if not prices:
+        return [pd.Series(np.nan, index=df.index)] * 3
+    stack = np.stack(prices)
+    count = np.isfinite(stack).sum(axis=0)
+    mean = np.where(count > 0, np.nansum(stack, axis=0) / np.maximum(count, 1), np.nan)
+    return [pd.Series(mean[:, i], index=df.index) for i in range(3)]
+
+
+def _read_table(text: str) -> pd.DataFrame:
+    """Files from 2001 to 2007 have rows with more commas than the header. Those rows are good;
+    only the empty cells at the end are surplus, so they are cut off instead of skipping the match."""
+    lines = [r for r in csv.reader(io.StringIO(text)) if any(c.strip() for c in r)]
+    if not lines:
+        raise SourceError("empty file")
+    head = [c.strip() for c in lines[0]]
+    df = pd.DataFrame([[c or None for c in (r + [""] * len(head))[:len(head)]] for r in lines[1:]], columns=head, dtype=object)
+    df = df.loc[:, [bool(c) for c in head]]
+    return df.loc[:, ~df.columns.duplicated()]
+
+
 def parse_football_data(raw: bytes, results: bool) -> pd.DataFrame:
     text = _decode(raw)
     if "<html" in text[:500].lower():
         raise SourceError("got a web page instead of CSV")
-    df = pd.read_csv(io.StringIO(text), on_bad_lines="skip", dtype=str)
-    df.columns = [str(c).strip() for c in df.columns]
+    df = _read_table(text)
     df = df.rename(columns={"HT": "HomeTeam", "AT": "AwayTeam"})
     need = ["Div", "Date", "HomeTeam", "AwayTeam"] + (["FTHG", "FTAG"] if results else [])
     lost = [c for c in need if c not in df.columns]
@@ -172,11 +216,17 @@ def parse_football_data(raw: bytes, results: bool) -> pd.DataFrame:
         "home": df["HomeTeam"].str.strip(), "away": df["AwayTeam"].str.strip(),
     })
     out["season"] = [season_start_year(d.date()) if pd.notna(d) else -1 for d in day]
-    out["odds_h"], out["odds_d"], out["odds_a"] = _first_complete(df, _ODDS_1X2)
+    avg, books = _first_complete(df, _ODDS_1X2), _mean_of_books(df)
+    have = avg[0].notna()
+    for c, a, b in zip(("odds_h", "odds_d", "odds_a"), avg, books):
+        out[c] = a.where(have, b)
+    for c, a, best in zip(("best_h", "best_d", "best_a"), ("odds_h", "odds_d", "odds_a"), _first_complete(df, _ODDS_BEST)):
+        out[c] = best.where(best < 2 * out[a])  # twice the average price is a typing error, not an offer
     out["odds_o25"], out["odds_u25"] = _first_complete(df, _ODDS_OU)
     if not results:
         return out.dropna(subset=["kickoff"])[FIXTURE_COLS].reset_index(drop=True)
     out["close_h"], out["close_d"], out["close_a"] = _first_complete(df, _ODDS_CLOSE)
+    out["close_o25"], out["close_u25"] = _first_complete(df, _ODDS_CLOSE_OU)
     out["hg"] = pd.to_numeric(df["FTHG"], errors="coerce")
     out["ag"] = pd.to_numeric(df["FTAG"], errors="coerce")
     return out.dropna(subset=["kickoff", "hg", "ag"])[RESULT_COLS].reset_index(drop=True)

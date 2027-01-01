@@ -1,37 +1,66 @@
 """Walk-forward evaluation: fit on the past, predict the next week, repeat.
 
-No match is ever predicted by a model that has seen it or anything after it.
+No match is ever predicted by a model that has seen it or anything after it. The ratings are
+refitted every week, the corrections to the odds once per season on all earlier seasons.
 """
 from __future__ import annotations
+
+import os
+from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 import pandas as pd
 
-from .model import MODEL_VERSION, GoalsModel, Params, fair_probs
+from . import blend
+from .model import MODEL_VERSION, add_expected_goals
+from .odds import fair_probs
 from .sources import DIVISIONS
 
 MIN_EVIDENCE = 5.0      # effective matches needed before a prediction counts as normal
 VALUE_THRESHOLD = 0.03  # expected value needed to call something a value bet
+TEST_FROM = 2000        # first season with odds
+TUNED_BEFORE = 2024     # settings were chosen on seasons before this one; later ones are the clean test
 _RNG_SEED = 7
 
 
-def walk_forward(results: pd.DataFrame, start, end, params: Params = Params(), step_days: int = 7) -> pd.DataFrame:
+def walk_forward(results: pd.DataFrame, start, end, step_days: int = 7) -> pd.DataFrame:
+    """Forecast every match from `start` to `end`. Corrections learn only from seasons inside that period."""
     start, end = pd.Timestamp(start, tz="UTC"), pd.Timestamp(end, tz="UTC")
     country = results["div"].map(lambda d: DIVISIONS[d][0])
-    out = []
-    for _, games in results.groupby(country):
-        t = start
-        while t < end:
-            nxt = min(t + pd.Timedelta(days=step_days), end)
-            block = games[(games["kickoff"] >= t) & (games["kickoff"] < nxt)]
-            past = games[games["kickoff"] < t]
-            if len(block) and len(past) >= 50:
-                pred = GoalsModel(params).fit(past, t).predict(block)
-                out.append(block.join(pred).join(_average_rates(past, block, t)))
-            t = nxt
+    results = blend.add_history(add_expected_goals(results), country)
+    jobs = [(games, start, end, step_days) for _, games in results.groupby(country)]
+    jobs.sort(key=lambda j: -len(j[0]))
+    if len(jobs) > 1:
+        with ProcessPoolExecutor(min(len(jobs), os.cpu_count() or 1)) as pool:
+            out = sum(pool.map(_rate_country, jobs), [])
+    else:
+        out = _rate_country(jobs[0])
     if not out:
         raise ValueError("nothing to evaluate in this period")
-    return pd.concat(out).sort_values("kickoff").reset_index(drop=True)
+    rated = pd.concat(out).sort_values("kickoff").reset_index(drop=True)
+    parts, weights = [], blend.NO_CORRECTION
+    for season, block in rated.groupby("season"):
+        past = rated[(rated["season"] < season) & (rated["evidence"] >= MIN_EVIDENCE)]
+        weights = blend.fit_weights(past, weights)
+        parts.append(blend.forecast(block, weights))
+    df = pd.concat(parts).sort_values("kickoff").reset_index(drop=True)
+    df.attrs["weights"] = [round(float(w), 4) for w in weights]  # those used for the newest season
+    return df
+
+
+def _rate_country(job) -> list[pd.DataFrame]:
+    games, start, end, step_days = job
+    games = games.sort_values("kickoff", kind="stable")
+    out, t, models = [], start, (None, None)
+    while t < end:
+        nxt = min(t + pd.Timedelta(days=step_days), end)
+        oldest, first, last = games["kickoff"].searchsorted([t - pd.Timedelta(days=blend.RATINGS.max_age_days), t, nxt])
+        past, block = games.iloc[oldest:first], games.iloc[first:last]
+        if len(block) and len(past) >= 50:
+            rated, models = blend.rate(past, block, t, models)
+            out.append(rated.join(_average_rates(past, block, t)))
+        t = nxt
+    return out
 
 
 def _average_rates(past, block, t) -> pd.DataFrame:
@@ -66,6 +95,9 @@ def loss_binary(p, y) -> np.ndarray:
 def interval(x, n=2000) -> list[float]:
     """95% bootstrap range of the mean."""
     x = np.asarray(x, float)
+    if len(x) > 20000:  # the same answer as the bootstrap, without the wait
+        half = 1.96 * x.std() / len(x) ** 0.5
+        return [round(float(x.mean() - half), 4), round(float(x.mean() + half), 4)]
     rng = np.random.default_rng(_RNG_SEED)
     means = [x[rng.integers(0, len(x), len(x))].mean() for _ in range(n)]
     return [round(float(q), 4) for q in np.quantile(means, [0.025, 0.975])]
@@ -102,17 +134,29 @@ def tier_of(prob: float) -> str:
     return next(name for name, floor in TIERS if prob >= floor)
 
 
-def value_bets(df: pd.DataFrame, threshold: float = VALUE_THRESHOLD) -> pd.DataFrame:
-    """1X2 bets where model probability x odds - 1 is above the threshold."""
+def value_bets(df: pd.DataFrame, threshold: float = VALUE_THRESHOLD, price: str = "odds") -> pd.DataFrame:
+    """1X2 bets where model probability x price - 1 is above the threshold.
+
+    `price` is "odds" (average bookmaker) or "best" (highest price on offer).
+    `close_ev` is the value of the same bet judged by the odds just before kickoff. It shows
+    skill much sooner than profit does, because it does not depend on who won.
+    """
+    close = fair_probs(df["close_h"], df["close_d"], df["close_a"]) if "close_h" in df else np.full((len(df), 3), np.nan)
     rows = []
-    for name, p, o, hit in (("Home win", "p_h", "odds_h", df["hg"] > df["ag"]),
-                            ("Draw", "p_d", "odds_d", df["hg"] == df["ag"]),
-                            ("Away win", "p_a", "odds_a", df["hg"] < df["ag"])):
-        ev = df[p] * df[o] - 1
-        take = ev > threshold
-        rows.append(pd.DataFrame({"bet": name, "ev": ev[take], "odds": df[o][take],
-                                  "profit": np.where(hit[take], df[o][take] - 1, -1.0)}))
+    for i, (name, s, hit) in enumerate((("Home win", "h", df["hg"] > df["ag"]), ("Draw", "d", df["hg"] == df["ag"]),
+                                        ("Away win", "a", df["hg"] < df["ag"]))):
+        odds = df[f"{price}_{s}"]
+        ev = df[f"p_{s}"] * odds - 1
+        take = (ev > threshold).to_numpy()
+        rows.append(pd.DataFrame({"bet": name, "ev": ev[take], "odds": odds[take], "close_ev": close[take, i] * odds[take] - 1,
+                                  "profit": np.where(hit[take], odds[take] - 1, -1.0)}))
     return pd.concat(rows)
+
+
+def _returns(bets: pd.DataFrame) -> dict:
+    return {"bets": int(len(bets)), "claimed_ev": round(float(bets.ev.mean()), 4), "roi": round(float(bets.profit.mean()), 4),
+            "roi_range": interval(bets.profit),
+            "close_ev": round(float(bets.close_ev.mean()), 4) if bets.close_ev.notna().any() else None}
 
 
 def report(df: pd.DataFrame, source: str) -> dict:
@@ -162,6 +206,27 @@ def report(df: pd.DataFrame, source: str) -> dict:
                                  by_odds=[{"odds": str(band), "bets": int(len(g)), "claimed_ev": round(g.ev.mean(), 4),
                                            "roi": round(g.profit.mean(), 4)}
                                           for band, g in bets.groupby(pd.cut(bets.odds, [1, 2, 3, 5, 10, 1000]), observed=True)])
+        rep["by_season"] = []
+        for season, ix in priced.reset_index(drop=True).groupby("season").groups.items():
+            g, diff = priced.iloc[ix], (l_mod - l_mkt)[ix]
+            best = value_bets(g, price="best")
+            rep["by_season"].append({"season": f"{season}/{(season + 1) % 100:02d}", "matches": len(g), "model": round(l_mod[ix].mean(), 4),
+                                     "market": round(l_mkt[ix].mean(), 4), "gap": round(diff.mean(), 5), "best_price_bets": int(len(best)),
+                                     "best_price_roi": round(float(best.profit.mean()), 4) if len(best) else None})
+        # Seasons that played no part in choosing the settings.
+        clean = (priced["season"] >= TUNED_BEFORE).to_numpy()
+        if clean.sum() >= 200:
+            diff = (l_mod - l_mkt)[clean]
+            rep["clean_test"] = {"from_season": TUNED_BEFORE, "matches": int(clean.sum()), "model": round(l_mod[clean].mean(), 4),
+                                 "market": round(l_mkt[clean].mean(), 4), "gap": round(diff.mean(), 5), "gap_range": interval(diff)}
+        # Kept apart from `market`, which decides the gate: the best price needs accounts at dozens of bookmakers.
+        best = value_bets(priced, price="best")
+        if len(best) >= 30:
+            rep["best_price"] = _returns(best)
+            newest = value_bets(priced[clean], price="best")
+            if len(newest) >= 30:
+                rep["best_price"]["clean_test"] = _returns(newest)
+    rep["weights"] = df.attrs.get("weights")
     rep["gate"] = gate(rep)
     return rep
 

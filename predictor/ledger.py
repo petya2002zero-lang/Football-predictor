@@ -11,7 +11,8 @@ import pandas as pd
 
 COLUMNS = ["made_at", "fixture_id", "div", "kickoff", "home", "away",
            "p_h", "p_d", "p_a", "p_o25", "p_btts", "xg_h", "xg_a", "evidence",
-           "odds_h", "odds_d", "odds_a", "odds_o25", "odds_u25", "model_version"]
+           "odds_h", "odds_d", "odds_a", "odds_o25", "odds_u25", "model_version",
+           "best_h", "best_d", "best_a"]
 _COMPARE = ["p_h", "p_d", "p_a", "p_o25", "odds_h", "odds_d", "odds_a"]
 
 
@@ -26,7 +27,17 @@ def load(folder: Path) -> pd.DataFrame:
     df = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
     for c in ("made_at", "kickoff"):
         df[c] = pd.to_datetime(df[c], utc=True)
+    df = df.reindex(columns=COLUMNS)  # older files have no best prices
     return df
+
+
+def _file_for(folder: Path, now: pd.Timestamp) -> Path:
+    """This month's file. A file started with other columns is left as it is, and a new one begins."""
+    for suffix in ["", *"bcdefgh"]:
+        path = folder / f"{now:%Y-%m}{suffix}.csv"
+        if not path.exists() or path.read_text(encoding="utf-8").split("\n", 1)[0].strip() == ",".join(COLUMNS):
+            return path
+    raise RuntimeError("too many ledger formats in one month")
 
 
 def append(folder: Path, preds: pd.DataFrame, now: pd.Timestamp) -> int:
@@ -47,7 +58,7 @@ def append(folder: Path, preds: pd.DataFrame, now: pd.Timestamp) -> int:
         return 0
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"{now:%Y-%m}.csv"
+    path = _file_for(folder, now)
     out = new.copy()
     for c in ("made_at", "kickoff"):
         out[c] = out[c].dt.strftime("%Y-%m-%dT%H:%M:%SZ")

@@ -147,23 +147,34 @@ elif page == "Model vs odds":
     if gate.get("staking_ok"):
         st.success("In testing, these bets made a profit beyond what luck explains. That does not guarantee the future.")
     else:
-        st.warning("For paper betting only. The model has not shown that it can beat the bookmaker, so no stakes are "
-                   "suggested. A large difference usually means the odds know something the model does not, such as an injury.")
+        st.warning("For paper betting only. The model has not shown that it can make money at the odds of an average "
+                   "bookmaker, so no stakes are suggested.")
+    def returned(r):
+        return f"{signed(r['roi'])} (95% range {signed(r['roi_range'][0])} to {signed(r['roi_range'][1])})"
+    best = (ev or {}).get("best_price")
     if market and "roi" in market:
-        st.caption(f"In testing, {market['value_bets']:,} such bets returned {signed(market['roi'])} "
-                   f"(95% range {signed(market['roi_range'][0])} to {signed(market['roi_range'][1])}).")
+        st.write(f"At the average bookmaker's odds, {market['value_bets']:,} test bets returned {returned(market)}.")
+    if best:
+        st.write(f"At the best odds of all compared bookmakers, {best['bets']:,} test bets returned {returned(best)}.")
+        if "clean_test" in best:
+            c = best["clean_test"]
+            st.write(f"On seasons from {ev['clean_test']['from_season']}, never used to choose the model's settings: "
+                     f"{c['bets']:,} bets, {returned(c)}.")
+        st.caption("The best odds are often gone within minutes, need accounts at many bookmakers, and bookmakers limit "
+                   "customers who win. Real returns will be lower than tested ones.")
     rows = []
     for m in matches:
         for v in m["value"]:
             row = {"Kickoff": kickoff_text(m), "Match": f"{m['home']} – {m['away']}",
-                   "League": m["league"], "Bet": v["bet"], "Odds": v["odds"], "Model's claimed edge": v["ev"]}
+                   "League": m["league"], "Bet": v["bet"], "Best odds": v["odds"], "Average odds": v["average_odds"],
+                   "Claimed edge": v["ev"]}
             if gate.get("staking_ok"):
                 row["Quarter Kelly stake"] = pct(v["ev"] / (v["odds"] - 1) / 4)
             rows.append(row)
     if rows:
-        rows.sort(key=lambda r: -r["Model's claimed edge"])
+        rows.sort(key=lambda r: -r["Claimed edge"])
         for r in rows:
-            r["Model's claimed edge"] = signed(r["Model's claimed edge"])
+            r["Claimed edge"] = signed(r["Claimed edge"])
         table(rows)
     else:
         st.info("No differences to show." if any(m["odds"] for m in matches) else "No odds available for the listed matches.")
@@ -180,7 +191,7 @@ elif page == "Track record":
             p = live["priced"]
             st.write(f"On the {p['matches']:,} with odds: model {p['model_log_loss']:.3f}, bookmaker {p['market_log_loss']:.3f}.")
         if "paper_bets" in live:
-            st.write(f"Paper bets from Model vs odds: {live['paper_bets']['bets']}, return {signed(live['paper_bets']['roi'])}.")
+            st.write(f"Paper bets from Model vs odds, at the best odds: {live['paper_bets']['bets']}, return {signed(live['paper_bets']['roi'])}.")
         table([{"Tier": t, "Model said": pct(live["tiers"][t]["claimed"]), "Really won": pct(live["tiers"][t]["won"]),
                 "Picks": live["tiers"][t]["picks"]} for t in TIER_ORDER if t in live["tiers"]])
         table([{"Date": r["kickoff"], "League": r["league"], "Match": r["match"], "Score": r["score"],
@@ -190,13 +201,22 @@ elif page == "Track record":
         st.subheader("Test on past seasons")
         st.caption(f"{ev['matches']:,} matches, {ev['from']} to {ev['to']}. Each week was predicted using earlier matches only. "
                    "Log-loss scores the percentages themselves; lower is better.")
+        k = ev.get("market")
         rows = [{"Forecast": "This model", "Log-loss": ev["model_1x2"]["log_loss"], "Right outcome": pct(ev["model_1x2"]["accuracy"])},
                 {"Forecast": "Always guess the average rates", "Log-loss": ev["average_rates_1x2"]["log_loss"],
                  "Right outcome": pct(ev["average_rates_1x2"]["accuracy"])}]
         table(rows)
-        if ev.get("market"):
-            k = ev["market"]
-            st.write(f"On the {k['matches']:,} matches with odds: model {k['model_log_loss']:.3f}, bookmaker {k['market_log_loss']:.3f}.")
+        if k:
+            st.write(f"On the {k['matches']:,} matches with odds: model {k['model_log_loss']:.4f}, bookmakers {k['market_log_loss']:.4f}.")
+        if "clean_test" in ev:
+            c = ev["clean_test"]
+            st.write(f"On seasons from {c['from_season']}, never used to choose the model's settings ({c['matches']:,} matches): "
+                     f"model {c['model']:.4f}, bookmakers {c['market']:.4f}.")
+            st.caption("The bookmakers' forecast is their average odds a few days before the match, with their margin removed.")
+        if ev.get("by_season"):
+            with st.expander("Season by season"):
+                table([{"Season": s["season"], "Matches": s["matches"], "Model": s["model"], "Bookmakers": s["market"]}
+                       for s in reversed(ev["by_season"])])
         a, b = st.columns(2)
         with a:
             st.markdown("**When the model says X%, how often does it happen?**")
