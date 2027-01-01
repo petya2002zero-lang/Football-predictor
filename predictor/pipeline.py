@@ -13,10 +13,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import ledger
-from .evaluate import (MIN_EVIDENCE, interval, loss_1x2, main_picks, outcome, pick_won,
-                       report, tier_of, value_bets, walk_forward)
-from .model import MODEL_VERSION, GoalsModel, fair_probs
+from . import blend, ledger
+from .evaluate import (MIN_EVIDENCE, TEST_FROM, VALUE_THRESHOLD, interval, loss_1x2, main_picks, outcome,
+                       pick_won, report, tier_of, value_bets, walk_forward)
+from .model import MODEL_VERSION, add_expected_goals
+from .odds import fair_probs
 from .sources import DIVISIONS, SourceError, season_start_year
 
 log = logging.getLogger("predictor")
@@ -33,12 +34,17 @@ def predict_upcoming(results, fixtures, now) -> pd.DataFrame:
     fixtures = fixtures[fixtures["kickoff"] > now].drop_duplicates(["div", "home", "away", "kickoff"])
     if fixtures.empty:
         return pd.DataFrame()
-    fixtures = fixtures.reset_index(drop=True)
-    country = lambda s: s.map(lambda d: DIVISIONS[d][0])
-    res_country, parts = country(results["div"]), []
-    for name, block in fixtures.groupby(country(fixtures["div"])):
-        model = GoalsModel().fit(results[res_country == name], now)
-        parts.append(block.join(model.predict(block)))
+    past = results[results["kickoff"] < now]
+    # Fixtures go through the same calculation as past matches, with the score still empty.
+    both = pd.concat([past.assign(upcoming=False), fixtures.assign(upcoming=True)], ignore_index=True)
+    country = both["div"].map(lambda d: DIVISIONS[d][0])
+    both = blend.add_history(add_expected_goals(both), country)
+    parts = []
+    for _, games in both.groupby(country):
+        block = games[games["upcoming"]]
+        if len(block):
+            rated, _ = blend.rate(games[~games["upcoming"]], block, now)
+            parts.append(blend.forecast(rated))
     out = pd.concat(parts).sort_values(["kickoff", "div", "home"]).reset_index(drop=True)
     unknown = out["evidence"] == 0
     if len(out) >= 10 and unknown.mean() > 0.2:
@@ -67,15 +73,18 @@ def describe(preds: pd.DataFrame) -> list[dict]:
             "score": r.likely_score, "thin_data": thin,
             "pick": r.pick, "pick_prob": round(float(r.pick_prob), 4),
             "tier": "Thin data" if thin else tier_of(r.pick_prob),
-            "odds": None, "market": None, "value": [],
+            "odds": None, "market": None, "best": None, "value": [],
         }
         if not np.isnan(fair[i]).any():
             row["odds"] = {"h": r.odds_h, "d": r.odds_d, "a": r.odds_a}
             row["market"] = {k: round(float(v), 4) for k, v in zip("hda", fair[i])}
+        if not np.isnan([r.best_h, r.best_d, r.best_a]).any():
+            row["best"] = {"h": r.best_h, "d": r.best_d, "a": r.best_a}
             if not thin:
-                row["value"] = [{"bet": n, "odds": float(r[o]), "ev": round(float(r[p] * r[o] - 1), 4)}
-                                for n, p, o in (("Home win", "p_h", "odds_h"), ("Draw", "p_d", "odds_d"),
-                                                ("Away win", "p_a", "odds_a")) if r[p] * r[o] - 1 > 0.03]
+                row["value"] = [{"bet": n, "odds": float(r["best_" + s]), "average_odds": float(r["odds_" + s]),
+                                 "ev": round(float(r["p_" + s] * r["best_" + s] - 1), 4)}
+                                for n, s in (("Home win", "h"), ("Draw", "d"), ("Away win", "a"))
+                                if r["p_" + s] * r["best_" + s] - 1 > VALUE_THRESHOLD]
         rows.append(row)
     return rows
 
@@ -99,7 +108,7 @@ def live_record(settled: pd.DataFrame) -> dict:
             "matches": len(priced),
             "model_log_loss": round(float(loss_1x2(priced[["p_h", "p_d", "p_a"]], yp).mean()), 4),
             "market_log_loss": round(float(loss_1x2(fair_probs(priced.odds_h, priced.odds_d, priced.odds_a), yp).mean()), 4)}
-        bets = value_bets(priced)
+        bets = value_bets(priced, price="best")
         if len(bets):
             rec["paper_bets"] = {"bets": int(len(bets)), "roi": round(float(bets.profit.mean()), 4)}
             if len(bets) >= 30:
@@ -159,8 +168,7 @@ def update(source, data_dir: Path, now: pd.Timestamp | None = None, allow_stale:
 def evaluate(source, data_dir: Path, now: pd.Timestamp | None = None) -> dict:
     now = now or pd.Timestamp.now(tz="UTC").floor("s")
     results = source.results()
-    start = f"{season_start_year(now.date()) - 2}-07-01"
-    rep = report(walk_forward(results, start, now.strftime("%Y-%m-%d")), source.name)
+    rep = report(walk_forward(results, f"{TEST_FROM}-07-01", now.strftime("%Y-%m-%d")), source.name)
     rep["made_at"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     _write_json(Path(data_dir) / "evaluation.json", rep)
     return rep
