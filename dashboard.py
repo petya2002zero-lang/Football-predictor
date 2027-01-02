@@ -70,7 +70,14 @@ if (now - updated).total_seconds() > 36 * 3600:
 elif (updated - last_result).days > 14:
     st.warning(f"The newest result is from {last_result:%d %b %Y}, so current form is not included.")
 
-matches = [m for m in app["upcoming"] if when(m["kickoff"]) > now]
+
+def day_rank_time(m):
+    """Day first, then tier from Emerald down, then kickoff time. Matches without a time come last in their tier."""
+    ko = when(m["kickoff"]).astimezone(TZ)
+    return ko.date(), TIER_ORDER.index(m["tier"]), not m["has_time"], ko, -m["pick_prob"]
+
+
+matches = sorted((m for m in app["upcoming"] if when(m["kickoff"]) > now), key=day_rank_time)
 
 
 def tested_text(tier):
@@ -135,7 +142,6 @@ elif page == "Top picks":
         table([{"Tier": f"{TIER_ICON[t]} {t}", "Model said": pct(tested[t]["claimed"]), "Really won": pct(tested[t]["won"]),
                 "Test picks": tested[t]["picks"]} for t in TIER_ORDER if t in tested])
     top = [m for m in matches if m["tier"] in ("Emerald", "Diamond+", "Diamond")]
-    top.sort(key=lambda m: -m["pick_prob"])
     if not top:
         st.info("No pick reaches 60% right now." if matches else NO_MATCHES)
     for m in top:
