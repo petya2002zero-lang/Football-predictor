@@ -3,11 +3,13 @@
 Football forecasts from free data: football-data.co.uk -> club ratings -> corrected odds -> `data/app.json` -> Streamlit on Hugging Face.
 
 ## Commands
+- `pip install -r requirements-dev.txt`: setup
 - `python -m pytest`: run before every commit
 - `python -m predictor update`: daily run
 - `python -m predictor evaluate`: walk-forward test from 2000 (under 2 minutes; the first run also downloads 30 seasons)
 - `python -m predictor update --openfootball <folder> --allow-stale --data-dir /tmp/x`: offline run with a clone of openfootball/football.json
 - `streamlit run dashboard.py`
+- `python tests/check_dashboard.py`: opens every dashboard page; run after dashboard changes. Needs `data/app.json`, which is not in git: run `update` first.
 
 ## Layout
 - `predictor/sources.py`: downloads and parsing. Returns valid data or raises `SourceError`.
@@ -17,7 +19,7 @@ Football forecasts from free data: football-data.co.uk -> club ratings -> correc
 - `predictor/evaluate.py`: walk-forward test, picks, tiers, go-live gate.
 - `predictor/ledger.py`: append-only predictions in `data/ledger/*.csv`.
 - `predictor/pipeline.py`: the daily run.
-- `dashboard.py`: display only.
+- `dashboard.py`: display only. Matches are listed by day (Budapest time), then tier from Emerald down, then kickoff time.
 - `legacy/`: old version. Do not run it or copy features from it.
 
 ## Rules
