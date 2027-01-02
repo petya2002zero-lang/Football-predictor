@@ -36,4 +36,4 @@ python -m predictor evaluate          # walk-forward test, writes data/evaluatio
 streamlit run dashboard.py
 ```
 
-Forecasts are not betting advice. In testing, betting this model at the average bookmaker's odds lost money.
+Forecasts are not betting advice. In testing, betting this model at the average bookmaker's odds showed no proven profit.
